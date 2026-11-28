@@ -1,0 +1,13 @@
+const $=id=>document.getElementById(id);
+const configured=window.SUPABASE_URL&&window.SUPABASE_ANON_KEY&&!window.SUPABASE_URL.includes("ВСТАВЬТЕ")&&!window.SUPABASE_ANON_KEY.includes("ВСТАВЬТЕ");
+const db=configured?window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_ANON_KEY):null;let all=[];
+function msg(id,t,ok=false){const e=$(id);e.textContent=t;e.className="status "+(ok?"ok":"err")}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function sync(){if(!db)return;msg("dashStatus","Загружаем…",true);const {data,error}=await db.from("registrations").select("*").order("created_at",{ascending:false});if(error){msg("dashStatus",error.message);return}all=data||[];render();$("dashStatus").className="status"}
+function render(){const q=$("search").value.toLowerCase(),f=$("filter").value;const list=all.filter(r=>(f==="all"||r.kind===f)&&[r.first_name,r.last_name,r.phone,r.apartment_no,r.entrance_no].join(" ").toLowerCase().includes(q));
+$("count").textContent="Записей: "+list.length;$("rows").innerHTML=list.map(r=>`<tr style="border-top:1px solid #26364a"><td style="padding:12px">${r.kind==="guest"?"Гость":"Жилец"}</td><td>${r.kind==="guest"?"—":esc(r.first_name)+" "+esc(r.last_name)}</td><td>${r.apartment_no??"—"}</td><td>${r.entrance_no??"—"}</td><td>${esc(r.phone||"—")}</td><td>${new Date(r.created_at).toLocaleString("ru-RU")}</td><td><button class="btn secondary" style="padding:8px 10px;width:auto" data-delete="${r.id}">Удалить</button></td></tr>`).join("")||'<tr><td colspan="7" style="padding:22px;color:#91a2b7">Записей нет</td></tr>'}
+async function check(){if(!db)return;const {data:{session}}=await db.auth.getSession();$("login").classList.toggle("hidden",!!session);$("dashboard").classList.toggle("hidden",!session);if(session)sync()}
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();if(!db){msg("loginStatus","Сначала заполните config.js.");return}const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error){msg("loginStatus",error.message);return}check()});
+$("logout").onclick=async()=>{await db.auth.signOut();check()};$("refresh").onclick=sync;$("search").oninput=render;$("filter").onchange=render;
+$("rows").addEventListener("click",async e=>{const id=e.target.dataset.delete;if(!id)return;if(!confirm("Удалить эту запись?"))return;const {error}=await db.from("registrations").delete().eq("id",id);if(error)msg("dashStatus",error.message);else sync()});
+if(db){db.auth.onAuthStateChange(()=>check());check()}else msg("loginStatus","Настройте URL и anon key в config.js.");
