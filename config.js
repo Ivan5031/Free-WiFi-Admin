@@ -1,4 +1,3 @@
-// Заполните значения из Supabase → Project Settings → API.
-// Используйте только Project URL и anon/public key. Никогда не вставляйте service_role key в сайт.
-window.SUPABASE_URL = "ВСТАВЬТЕ_PROJECT_URL";
-window.SUPABASE_ANON_KEY = "ВСТАВЬТЕ_ANON_PUBLIC_KEY";
+window.SUPABASE_URL = "https://plspzcoemqkifmzmfzcw.supabase.co";
+
+window.SUPABASE_ANON_KEY = "sb_publishable_rt9eh3hGONxO0f9DQmSYkw_Sw1FIUJj";
