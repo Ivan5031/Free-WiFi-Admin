@@ -44,7 +44,7 @@ async function sync() {
   if (!db || !authorized) return;
   msg("dashStatus", "Загружаем заявки…", true);
   const { data, error } = await db.from("registrations")
-    .select("id,kind,first_name,last_name,apartment_no,entrance_no,phone,status,created_at")
+    .select("id,kind,first_name,last_name,apartment_no,entrance_no,phone,status,created_at,scheduled_enable_at")
     .order("created_at", { ascending: false }).limit(500);
   if (error) {
     msg("dashStatus", "Ошибка загрузки: " + error.message);
@@ -67,14 +67,20 @@ function render() {
   $("count").textContent = "Заявок: " + list.length;
   $("rows").innerHTML = list.map(r => {
     const date = r.created_at ? new Date(r.created_at).toLocaleString("ru-RU") : "—";
-    const status = r.status === "approved" ? "Доступ включён" : r.status === "rejected" ? "Доступ выключен" : "Ожидает";
+    const scheduled = r.scheduled_enable_at ? new Date(r.scheduled_enable_at) : null;
+    const status = scheduled && scheduled > new Date() ? `Включится ${scheduled.toLocaleString("ru-RU")}` : r.status === "approved" ? "Доступ включён" : r.status === "rejected" ? "Доступ выключен" : "Ожидает";
     return `<tr style="border-top:1px solid #26364a">
       <td style="padding:12px">${r.kind === "guest" ? "Гость" : "Жилец"}</td>
       <td>${r.kind === "guest" ? "—" : esc(r.first_name) + " " + esc(r.last_name)}</td>
       <td>${esc(r.apartment_no ?? "—")}</td><td>${esc(r.entrance_no ?? "—")}</td>
       <td>${esc(r.phone || "—")}</td><td>${status}</td><td>${esc(date)}</td>
       <td style="white-space:nowrap">
-        <button class="btn secondary" style="padding:7px 9px;width:auto" data-status="${r.status === "approved" ? "rejected" : "approved"}" data-id="${esc(r.id)}">${r.status === "approved" ? "Выключить доступ" : "Включить доступ"}</button>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+          <input data-minutes="${esc(r.id)}" type="number" min="1" max="10080" value="10" aria-label="Минут до включения" style="width:82px;padding:7px;border-radius:8px;border:1px solid #34465d;background:#0d1724;color:#fff">
+          <button class="btn secondary" style="padding:7px 9px;width:auto" data-schedule="${esc(r.id)}">Включить через, мин</button>
+        </div>
+        <button class="btn secondary" style="padding:7px 9px;width:auto" data-status="${r.status === "approved" ? "rejected" : "approved"}" data-id="${esc(r.id)}">${r.status === "approved" ? "Выключить доступ" : "Включить сейчас"}</button>
+        ${scheduled && scheduled > new Date() ? `<button class="btn secondary" style="padding:7px 9px;width:auto" data-cancel-timer="${esc(r.id)}">Отменить таймер</button>` : ""}
         <button class="btn secondary" style="padding:7px 9px;width:auto" data-delete="${esc(r.id)}">Удалить</button>
       </td></tr>`;
   }).join("") || '<tr><td colspan="8" style="padding:22px;color:#91a2b7">Заявок пока нет</td></tr>';
@@ -140,16 +146,28 @@ $("filter").addEventListener("change", render);
 $("rows").addEventListener("click", async e => {
   const button = e.target.closest("button");
   if (!button || !authorized) return;
-  const id = button.dataset.id || button.dataset.delete;
+  const id = button.dataset.id || button.dataset.delete || button.dataset.schedule || button.dataset.cancelTimer;
   if (!id) return;
   button.disabled = true;
   if (button.dataset.delete) {
     if (!confirm("Удалить эту заявку без возможности восстановления?")) { button.disabled = false; return; }
     const { error } = await db.from("registrations").delete().eq("id", id);
     if (error) msg("dashStatus", "Ошибка удаления: " + error.message);
+  } else if (button.dataset.schedule) {
+    const input = button.parentElement.querySelector(`[data-minutes="${CSS.escape(id)}"]`);
+    const minutes = Number(input?.value);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080) {
+      msg("dashStatus", "Укажи время от 1 до 10080 минут."); button.disabled = false; return;
+    }
+    const scheduled_enable_at = new Date(Date.now() + minutes * 60000).toISOString();
+    const { error } = await db.from("registrations").update({ status: "rejected", scheduled_enable_at }).eq("id", id);
+    if (error) msg("dashStatus", "Не удалось поставить таймер: " + error.message);
+  } else if (button.dataset.cancelTimer) {
+    const { error } = await db.from("registrations").update({ scheduled_enable_at: null }).eq("id", id);
+    if (error) msg("dashStatus", "Не удалось отменить таймер: " + error.message);
   } else {
     const next = button.dataset.status;
-    const { error } = await db.from("registrations").update({ status: next }).eq("id", id);
+    const { error } = await db.from("registrations").update({ status: next, scheduled_enable_at: null }).eq("id", id);
     if (error) msg("dashStatus", "Не удалось изменить статус: " + error.message);
   }
   await sync();
