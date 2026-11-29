@@ -67,14 +67,14 @@ function render() {
   $("count").textContent = "Заявок: " + list.length;
   $("rows").innerHTML = list.map(r => {
     const date = r.created_at ? new Date(r.created_at).toLocaleString("ru-RU") : "—";
-    const status = r.status === "approved" ? "Доступ активен" : r.status === "rejected" ? "Отклонена" : "Ожидает";
+    const status = r.status === "approved" ? "Доступ включён" : r.status === "rejected" ? "Доступ выключен" : "Ожидает";
     return `<tr style="border-top:1px solid #26364a">
       <td style="padding:12px">${r.kind === "guest" ? "Гость" : "Жилец"}</td>
       <td>${r.kind === "guest" ? "—" : esc(r.first_name) + " " + esc(r.last_name)}</td>
       <td>${esc(r.apartment_no ?? "—")}</td><td>${esc(r.entrance_no ?? "—")}</td>
       <td>${esc(r.phone || "—")}</td><td>${status}</td><td>${esc(date)}</td>
       <td style="white-space:nowrap">
-        <button class="btn secondary" style="padding:7px 9px;width:auto" data-status="rejected" data-id="${esc(r.id)}">Отклонить доступ</button>
+        <button class="btn secondary" style="padding:7px 9px;width:auto" data-status="${r.status === "approved" ? "rejected" : "approved"}" data-id="${esc(r.id)}">${r.status === "approved" ? "Выключить доступ" : "Включить доступ"}</button>
         <button class="btn secondary" style="padding:7px 9px;width:auto" data-delete="${esc(r.id)}">Удалить</button>
       </td></tr>`;
   }).join("") || '<tr><td colspan="8" style="padding:22px;color:#91a2b7">Заявок пока нет</td></tr>';
